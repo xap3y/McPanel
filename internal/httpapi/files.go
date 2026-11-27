@@ -193,6 +193,63 @@ func (a *API) RenameFile(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
+func (a *API) MoveFile(w http.ResponseWriter, r *http.Request) {
+	serverDir, ok := a.serverDirOr404(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Path           string `json:"path"`
+		DestinationDir string `json:"destinationDir"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+
+	source, err := fsutil.SafeJoin(serverDir, body.Path)
+	if err != nil {
+		http.Error(w, "invalid source path", http.StatusForbidden)
+		return
+	}
+	info, err := os.Stat(source)
+	if err != nil || !info.Mode().IsRegular() {
+		http.Error(w, "source file does not exist", http.StatusBadRequest)
+		return
+	}
+
+	destinationDir, err := fsutil.SafeJoin(serverDir, body.DestinationDir)
+	if err != nil {
+		http.Error(w, "invalid destination folder", http.StatusForbidden)
+		return
+	}
+	destinationInfo, err := os.Stat(destinationDir)
+	if err != nil || !destinationInfo.IsDir() {
+		http.Error(w, "destination folder does not exist", http.StatusBadRequest)
+		return
+	}
+
+	destination := filepath.Join(destinationDir, filepath.Base(body.Path))
+	if source == destination {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		return
+	}
+	if _, err := os.Stat(destination); err == nil {
+		http.Error(w, "a file with that name already exists in the destination folder", http.StatusConflict)
+		return
+	} else if !os.IsNotExist(err) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := os.Rename(source, destination); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+}
+
 func (a *API) pathAction(w http.ResponseWriter, r *http.Request, fn func(target string) error) {
 	serverDir, ok := a.serverDirOr404(w, r)
 	if !ok {

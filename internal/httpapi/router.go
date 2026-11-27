@@ -41,6 +41,7 @@ func NewRouter(a *API) http.Handler {
 	mux.HandleFunc("POST /api/servers", a.requireAuth(a.requireCSRF(a.CreateServer)))
 	mux.HandleFunc("POST /api/servers/manage", a.requireAuth(a.requireCSRF(a.ManageServer)))
 	mux.HandleFunc("POST /api/servers/bulk", a.requireAuth(a.requireCSRF(a.BulkServerAction)))
+	mux.HandleFunc("POST /api/servers/{name}/build-deploy", a.requireAuth(a.requireCSRF(a.BuildDeployToServer)))
 	mux.HandleFunc("GET /api/servers/statuses", a.requireAuth(a.AllServerStatusesAPI))
 	mux.HandleFunc("GET /servers/{name}", a.requireAuth(a.ServerPage))
 	mux.HandleFunc("POST /api/servers/{name}/{action}", a.requireAuth(a.requireCSRF(a.ServerAction)))
@@ -61,6 +62,7 @@ func NewRouter(a *API) http.Handler {
 	mux.HandleFunc("POST /api/servers/{name}/files/create", a.requireAuth(a.requireCSRF(a.CreateFileHandler)))
 	mux.HandleFunc("POST /api/servers/{name}/files/delete", a.requireAuth(a.requireCSRF(a.DeleteFile)))
 	mux.HandleFunc("POST /api/servers/{name}/files/rename", a.requireAuth(a.requireCSRF(a.RenameFile)))
+	mux.HandleFunc("POST /api/servers/{name}/files/move", a.requireAuth(a.requireCSRF(a.MoveFile)))
 
 	// Plugins
 	mux.HandleFunc("GET /api/servers/{name}/plugins", a.requireAuth(a.ListPlugins))

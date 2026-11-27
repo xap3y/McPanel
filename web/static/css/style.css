@@ -608,14 +608,21 @@ a:hover { color: var(--accent-hover); }
 .tab-btn:hover { color: var(--text-primary); }
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
 
-.tab-pane { display: none; }
-.tab-pane.active { display: block; }
+.tab-pane {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tab-pane.active {
+  display: block;
+}
 
 /* The server console is a fixed-height workspace.  Let its log area consume
    only the space left after the health strip and command controls so the
    command row cannot be pushed below the viewport. */
 .tab-pane#tab-console.active {
-  height: calc(100vh - var(--header-h) - 44px);
   overflow: hidden;
 }
 
@@ -775,6 +782,13 @@ a:hover { color: var(--accent-hover); }
 .fm-row:last-child { border-bottom: none; }
 .fm-row:hover { background: var(--bg-overlay); }
 .fm-row.selected { background: var(--accent-subtle); }
+.fm-row[draggable="true"] { cursor: grab; }
+.fm-row.dragging { opacity: .45; cursor: grabbing; }
+.fm-row.directory.drop-target {
+  background: var(--accent-subtle);
+  outline: 1px dashed var(--accent);
+  outline-offset: -2px;
+}
 
 .fm-row-icon { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fm-row-icon svg { width: 18px; height: 18px; }
@@ -1680,7 +1694,7 @@ select option { background: var(--bg-raised); }
 .server-health-strip > div { display: grid; gap: 3px; padding: 9px 11px; border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--bg-surface); }
 .server-health-strip span { color: var(--text-muted); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .server-health-strip strong { color: var(--text-primary); font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
-.console-toolbar { display: grid; grid-template-columns: minmax(150px, 1fr) 120px 160px auto auto; gap: 7px; padding: 8px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-raised); }
+.console-toolbar { display: grid; grid-template-columns: minmax(150px, 1fr) 120px 160px auto auto auto; gap: 7px; padding: 8px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-raised); }
 .console-toolbar input, .console-toolbar select { min-height: 32px; padding: 5px 8px; font-size: 11px; }
 .startup-preview { display: grid; gap: 7px; margin-top: 16px; }
 .startup-preview label { color: var(--text-secondary); font-size: 12px; font-weight: 500; }

@@ -60,6 +60,7 @@
         <select id="console-level" aria-label="Filter log level"><option value="all">All levels</option><option value="error">Errors</option><option value="warn">Warnings</option><option value="info">Info</option></select>
         <select id="console-snippets" aria-label="Saved command snippets"><option value="">Command snippets…</option></select>
         <button class="btn btn-secondary btn-sm" type="button" id="save-snippet-btn">Save command</button>
+        <button class="btn btn-primary btn-sm" type="button" id="build-deploy-btn">Build + Deploy</button>
         <a class="btn btn-ghost btn-sm" href="/api/servers/{{pathEscape .Name}}/log">Download log</a>
       </div>
       <div class="console-output" id="console-output"></div>
@@ -74,6 +75,36 @@
       <span style="color:var(--text-muted);font-size:12px">Attach in terminal:</span>
       <code id="console-attach-cmd" style="font-family:var(--font-mono);font-size:12px;background:var(--surface-2);padding:2px 8px;border-radius:4px;cursor:pointer" title="Click to copy"></code>
       <button class="btn btn-ghost btn-sm" id="copy-attach-btn" style="font-size:11px;padding:2px 8px">Copy</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="build-deploy-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="build-deploy-title">
+  <div class="modal-dialog" style="max-width:440px">
+    <div class="modal-header">
+      <span class="modal-title" id="build-deploy-title">Build and deploy</span>
+      <button class="modal-close" id="build-deploy-close" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="text-muted text-sm">Build a plugin project and deploy its configured artifact to <strong>{{.Name}}</strong>.</p>
+      <div class="field mt-3">
+        <label for="build-deploy-project">Plugin project</label>
+        <select id="build-deploy-project">
+          <option value="">Select a project…</option>
+          {{range .Projects}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
+        </select>
+      </div>
+      <label class="config-checkbox mt-3">
+        <input type="checkbox" id="build-deploy-restart" checked>
+        <span>
+          <strong>Restart after deploy</strong>
+          <small>Shows the plugin loading result in this console.</small>
+        </span>
+      </label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" id="build-deploy-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="build-deploy-confirm" type="button">Build + Deploy</button>
     </div>
   </div>
 </div>
@@ -257,6 +288,6 @@ window.SERVER_NAME = {{.Name}};
 const CSRF = window.CSRF;
 </script>
 <script src="/static/vendor/monaco/vs/loader.js"></script>
-<script src="/static/js/console.js?v=4"></script>
-<script src="/static/js/server.js?v=15"></script>
+<script src="/static/js/console.js?v=5"></script>
+<script src="/static/js/server.js?v=17"></script>
 {{end}}

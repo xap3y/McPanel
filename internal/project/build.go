@@ -36,6 +36,12 @@ func newBuild() *Build {
 
 func (b *Build) Done() <-chan struct{} { return b.done }
 
+func (b *Build) Succeeded() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.Status == StatusSuccess
+}
+
 func (b *Build) push(line string) {
 	b.mu.Lock()
 	b.lines = append(b.lines, line)

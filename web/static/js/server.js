@@ -115,6 +115,76 @@ loadServerStatus();
 setInterval(loadServerStatus, 2000);
 loadScreenName();
 
+// ── Build and deploy from this server console ──────────────────────────────
+const buildDeployModal = document.getElementById('build-deploy-modal');
+const buildDeployButton = document.getElementById('build-deploy-btn');
+const buildDeployProject = document.getElementById('build-deploy-project');
+const buildDeployRestart = document.getElementById('build-deploy-restart');
+const buildDeployConfirm = document.getElementById('build-deploy-confirm');
+
+function closeBuildDeployModal() {
+  buildDeployModal.style.display = 'none';
+}
+
+buildDeployButton?.addEventListener('click', () => {
+  buildDeployModal.style.display = 'flex';
+  buildDeployProject.focus();
+});
+document.getElementById('build-deploy-close')?.addEventListener('click', closeBuildDeployModal);
+document.getElementById('build-deploy-cancel')?.addEventListener('click', closeBuildDeployModal);
+buildDeployModal?.addEventListener('click', event => {
+  if (event.target === buildDeployModal) {
+    closeBuildDeployModal();
+  }
+});
+buildDeployConfirm?.addEventListener('click', async () => {
+  const project = buildDeployProject.value;
+  if (!project) {
+    toast('Select a plugin project first', 'error');
+    return;
+  }
+
+  const originalLabel = buildDeployConfirm.textContent;
+  buildDeployConfirm.disabled = true;
+  buildDeployConfirm.textContent = 'Building…';
+  try {
+    const response = await fetch(`/api/servers/${encodeURIComponent(SERVER_NAME)}/build-deploy`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': CSRF,
+      },
+      body: JSON.stringify({
+        project,
+        restart: buildDeployRestart.checked,
+      }),
+    });
+    const responseText = await response.text();
+    let result = {};
+    try {
+      result = JSON.parse(responseText);
+    } catch (_) {
+      // Error responses are plain text; keep the raw message below.
+    }
+    if (!response.ok) {
+      throw new Error(result.error || responseText || 'Build and deploy failed');
+    }
+    closeBuildDeployModal();
+    toast(
+      result.restarted
+        ? `${result.artifact} deployed and the server restarted`
+        : `${result.artifact} deployed`,
+      'success',
+    );
+    loadServerStatus();
+  } catch (error) {
+    toast(error.message || 'Build and deploy failed', 'error');
+  } finally {
+    buildDeployConfirm.disabled = false;
+    buildDeployConfirm.textContent = originalLabel;
+  }
+});
+
 // ── File Manager ──────────────────────────────────────────────────────────
 let currentFMPath = '';
 let editorPath = null;
@@ -131,6 +201,48 @@ const fmUpBtn      = document.getElementById('fm-up-btn');
 const fmFileInput  = document.getElementById('fm-file-input');
 const fileTreeList = document.getElementById('file-tree-list');
 
+async function uploadFilesToFolder(files, destinationPath) {
+  let uploaded = 0;
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await fetch(`/api/servers/${encodeURIComponent(SERVER_NAME)}/files/upload?path=${encodeURIComponent(destinationPath)}`, {
+      method: 'POST',
+      headers: {
+        'X-CSRF-Token': CSRF,
+      },
+      body: formData,
+    });
+    if (response.ok) {
+      uploaded++;
+    } else {
+      toast(`Failed to upload ${file.name}: ${await response.text()}`, 'error');
+    }
+  }
+  if (uploaded > 0) {
+    toast(`${uploaded} file${uploaded === 1 ? '' : 's'} uploaded`, 'success');
+  }
+}
+
+async function moveFileToFolder(path, destinationDir) {
+  const response = await fetch(`/api/servers/${encodeURIComponent(SERVER_NAME)}/files/move`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': CSRF,
+    },
+    body: JSON.stringify({
+      path,
+      destinationDir,
+    }),
+  });
+  if (!response.ok) {
+    toast(`Move failed: ${await response.text()}`, 'error');
+    return false;
+  }
+  return true;
+}
+
 fmUpBtn.addEventListener('click', () => {
   const parts = currentFMPath.split('/').filter(Boolean);
   parts.pop();
@@ -139,15 +251,7 @@ fmUpBtn.addEventListener('click', () => {
 
 document.getElementById('fm-upload-btn').addEventListener('click', () => fmFileInput.click());
 fmFileInput.addEventListener('change', async () => {
-  for (const file of fmFileInput.files) {
-    const fd = new FormData();
-    fd.append('file', file);
-    const r = await fetch(`/api/servers/${encodeURIComponent(SERVER_NAME)}/files/upload?path=${encodeURIComponent(currentFMPath)}`, {
-      method: 'POST', headers: {'X-CSRF-Token': CSRF}, body: fd
-    });
-    if (r.ok) toast(`Uploaded ${file.name}`, 'success');
-    else toast(`Failed to upload ${file.name}`, 'error');
-  }
+  await uploadFilesToFolder(fmFileInput.files, currentFMPath);
   fmFileInput.value = '';
   loadFiles(currentFMPath);
 });
@@ -211,6 +315,49 @@ function isTextFile(name) {
   const ext = name.split('.').pop().toLowerCase();
   return TEXT_EXTS.has(ext);
 }
+
+function hasDroppedFiles(event) {
+  return event.dataTransfer?.files?.length > 0;
+}
+
+function clearFileDropTargets() {
+  fmList.querySelectorAll('.drop-target').forEach(row => {
+    row.classList.remove('drop-target');
+  });
+}
+
+async function dropIntoFolder(event, destinationPath) {
+  event.preventDefault();
+  event.stopPropagation();
+  clearFileDropTargets();
+
+  if (hasDroppedFiles(event)) {
+    await uploadFilesToFolder(event.dataTransfer.files, destinationPath);
+    loadFiles(currentFMPath);
+    return;
+  }
+
+  const sourcePath = event.dataTransfer?.getData('application/x-mcpanel-file');
+  if (sourcePath && await moveFileToFolder(sourcePath, destinationPath)) {
+    loadFiles(currentFMPath);
+  }
+}
+
+fmList.addEventListener('dragover', event => {
+  event.preventDefault();
+  event.dataTransfer.dropEffect = hasDroppedFiles(event) ? 'copy' : 'move';
+});
+fmList.addEventListener('drop', event => {
+  if (event.target.closest('.fm-row.directory')) {
+    return;
+  }
+  dropIntoFolder(event, currentFMPath);
+});
+fmList.addEventListener('dragleave', event => {
+  if (!fmList.contains(event.relatedTarget)) {
+    clearFileDropTargets();
+  }
+});
 
 async function loadFileTree() {
   fileTreeList.innerHTML = '<div class="text-muted text-sm" style="padding:8px">Loading…</div>';
@@ -329,8 +476,12 @@ async function loadFiles(path) {
   [...dirs, ...files].forEach(e => {
     const row = document.createElement('div');
     const isPluginFolder = !path && e.isDir && e.name.toLowerCase() === 'plugins';
-    row.className = `fm-row${isPluginFolder ? ' plugin-folder-row' : ''}`;
     const filePath = path ? path + '/' + e.name : e.name;
+    row.className = `fm-row${e.isDir ? ' directory' : ''}${isPluginFolder ? ' plugin-folder-row' : ''}`;
+    row.dataset.path = filePath;
+    if (!e.isDir) {
+      row.draggable = true;
+    }
     row.innerHTML = `
       ${fmIcon(e.isDir, e.name, isPluginFolder)}
       <span class="fm-row-name">${escHtml(e.name)}</span>
@@ -352,6 +503,32 @@ async function loadFiles(path) {
         openFileEditor(filePath, e.name);
       }
     });
+
+    if (e.isDir) {
+      row.addEventListener('dragover', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = hasDroppedFiles(event) ? 'copy' : 'move';
+        clearFileDropTargets();
+        row.classList.add('drop-target');
+      });
+      row.addEventListener('dragleave', event => {
+        if (!row.contains(event.relatedTarget)) {
+          row.classList.remove('drop-target');
+        }
+      });
+      row.addEventListener('drop', event => dropIntoFolder(event, filePath));
+    } else {
+      row.addEventListener('dragstart', event => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('application/x-mcpanel-file', filePath);
+        row.classList.add('dragging');
+      });
+      row.addEventListener('dragend', () => {
+        row.classList.remove('dragging');
+        clearFileDropTargets();
+      });
+    }
 
     // Action buttons
     row.querySelector('[data-action="edit"]')?.addEventListener('click', (e2) => {

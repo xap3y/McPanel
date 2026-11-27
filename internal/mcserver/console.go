@@ -9,9 +9,9 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// Keep a modest offline console history. The web console applies the tighter
-// active-server limit while it is receiving live output.
-const ringSize = 200
+// Keep enough output to let a running server console show a useful portion of
+// its latest log. The HTTP handler still limits a stopped server to 200 lines.
+const ringSize = 1000
 
 type Hub struct {
 	mu        sync.Mutex

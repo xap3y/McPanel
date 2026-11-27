@@ -20,6 +20,11 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
+const (
+	stoppedConsoleHistoryLimit = 200
+	runningConsoleHistoryLimit = 1000
+)
+
 type wsMsg struct {
 	Type string `json:"type"` // "command"
 	Data string `json:"data"`
@@ -40,10 +45,12 @@ func (a *API) ConsoleWS(w http.ResponseWriter, r *http.Request) {
 
 	hub := a.Console.HubFor(name)
 	history := hub.Snapshot()
-	// A running server starts its console with the most recent 100 lines.
-	// The normal (stopped) console history remains 200 lines.
-	if running, _ := a.Screen.IsRunning(name); running && len(history) > 100 {
-		history = history[len(history)-100:]
+	historyLimit := stoppedConsoleHistoryLimit
+	if running, _ := a.Screen.IsRunning(name); running {
+		historyLimit = runningConsoleHistoryLimit
+	}
+	if len(history) > historyLimit {
+		history = history[len(history)-historyLimit:]
 	}
 	for _, line := range history {
 		if conn.WriteJSON(map[string]string{"type": "line", "data": line}) != nil {

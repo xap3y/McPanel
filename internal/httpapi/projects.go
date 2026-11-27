@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -56,9 +57,17 @@ func (a *API) ProjectSettingsAPI(w http.ResponseWriter, r *http.Request) {
 func (a *API) StartBuild(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	profileName := r.URL.Query().Get("profile")
-	if !project.IsKnownProjectDB(a.ProjectsRoot, name, a.DB) {
-		http.Error(w, "unknown project", http.StatusNotFound)
+	if _, err := a.startProjectBuild(name, profileName); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
 		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+}
+
+func (a *API) startProjectBuild(name, profileName string) (*project.Build, error) {
+	if !project.IsKnownProjectDB(a.ProjectsRoot, name, a.DB) {
+		return nil, fmt.Errorf("unknown project")
 	}
 	profiles, _ := project.ListProfiles(a.DB, name)
 	var chosen *project.BuildProfile
@@ -80,8 +89,7 @@ func (a *API) StartBuild(w http.ResponseWriter, r *http.Request) {
 		chosen = &profiles[0]
 	}
 	if chosen == nil {
-		http.Error(w, "no build profile available", http.StatusBadRequest)
-		return
+		return nil, fmt.Errorf("no build profile available")
 	}
 
 	dir := project.ProjectDirDB(a.ProjectsRoot, name, a.DB)
@@ -93,15 +101,71 @@ func (a *API) StartBuild(w http.ResponseWriter, r *http.Request) {
 		javaHome = settings.LoadGlobal(a.DB).DefaultBuildJavaHome
 	}
 	if err := project.ValidateBuildJavaHome(javaHome); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		return nil, err
+	}
+	return a.Builder.Start(dir, name, *chosen, javaHome)
+}
+
+// BuildDeployToServer builds a project using its default profile, then deploys
+// the artifact selected by that project's settings to the current server.
+func (a *API) BuildDeployToServer(w http.ResponseWriter, r *http.Request) {
+	serverName := r.PathValue("name")
+	if !mcserver.IsKnownServer(a.MCRoot, serverName, a.ServerSubfolders()) {
+		http.Error(w, "unknown server", http.StatusNotFound)
 		return
 	}
-	if _, err := a.Builder.Start(dir, name, *chosen, javaHome); err != nil {
+
+	var request struct {
+		Project string `json:"project"`
+		Restart bool   `json:"restart"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Project == "" {
+		http.Error(w, "select a project", http.StatusBadRequest)
+		return
+	}
+
+	build, err := a.startProjectBuild(request.Project, "")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
+	<-build.Done()
+	if !build.Succeeded() {
+		http.Error(w, "build failed; open the project page to review build output", http.StatusUnprocessableEntity)
+		return
+	}
+
+	projectDir := project.ProjectDirDB(a.ProjectsRoot, request.Project, a.DB)
+	projectSettings := project.LoadProjectSettings(a.DB, request.Project)
+	artifactPath, err := project.DetectArtifact(projectDir, projectSettings.ArtifactGlob)
+	if err != nil {
+		http.Error(w, "build completed but no deployable artifact was found", http.StatusUnprocessableEntity)
+		return
+	}
+
+	destinationName := projectSettings.DeploymentFilename
+	if destinationName == "" {
+		destinationName = filepath.Base(artifactPath)
+	}
+	serverDir := mcserver.ServerDir(a.MCRoot, serverName)
+	if err := project.Deploy(a.DB, request.Project, serverName, serverDir, artifactPath, destinationName, 0); err != nil {
+		http.Error(w, "deploy failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if request.Restart {
+		if err := a.Screen.Restart(serverName, serverDir, a.SettingsFor(serverName), 30*time.Second); err != nil {
+			http.Error(w, "deployed but restart failed: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	json.NewEncoder(w).Encode(map[string]any{
+		"ok":        true,
+		"artifact":  filepath.Base(artifactPath),
+		"restarted": request.Restart,
+	})
 }
 
 func (a *API) CancelBuild(w http.ResponseWriter, r *http.Request) {

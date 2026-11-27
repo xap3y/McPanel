@@ -199,10 +199,12 @@ func (a *API) ServerPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	projects, _ := project.DiscoverAll(a.ProjectsRoot, a.DB)
 	serverTpl.ExecuteTemplate(w, "layout", map[string]any{
 		"Name":       name,
 		"CSRF":       sessionFrom(r).CSRF,
 		"AllServers": a.allServersForSidebar(),
+		"Projects":   projects,
 		"ActiveNav":  "server-" + name,
 	})
 }

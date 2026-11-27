@@ -121,7 +121,7 @@ let ws         = null;
 let serverRunning = false;
 
 function outputLimit() {
-  return serverRunning ? 100 : 200;
+  return serverRunning ? 1000 : 200;
 }
 
 function trimConsoleHistory() {
@@ -133,7 +133,7 @@ function trimConsoleHistory() {
 
 // server.js polls the status API and tells the console whenever the server
 // starts or stops. A start immediately drops any retained offline output to
-// the active 100-line limit; subsequent lines evict one old line at a time.
+// the active 1,000-line limit; subsequent lines evict one old line at a time.
 window.addEventListener('server-status', (event) => {
   serverRunning = event.detail?.status === 'ONLINE';
   trimConsoleHistory();

@@ -7,6 +7,8 @@ import (
 
 var loginTpl = parseTpl("web/templates/layout.html", "web/templates/login.html")
 
+const sessionCookieName = "mcpanel_auth_session"
+
 func (a *API) LoginPage(w http.ResponseWriter, r *http.Request) {
 	loginTpl.ExecuteTemplate(w, "layout", map[string]any{"Error": "", "CSRF": ""})
 }
@@ -32,7 +34,7 @@ func (a *API) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     "mcpanel_session",
+		Name:     sessionCookieName,
 		Value:    sess.Token,
 		Path:     "/",
 		HttpOnly: true,
@@ -44,9 +46,17 @@ func (a *API) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) Logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie("mcpanel_session"); err == nil {
+	if c, err := r.Cookie(sessionCookieName); err == nil {
 		a.Auth.Logout(c.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: "mcpanel_session", Value: "", Path: "/", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteStrictMode,
+	})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
